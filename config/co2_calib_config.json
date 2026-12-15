@@ -1,0 +1,65 @@
+{
+  "version": "2.1",
+  "sensor_model": "GS5T",
+  "calibration_info": {
+    "calibration_date": "2026-12-10 11:41:31",
+    "calibration_points": 25,
+    "method": "Air_Consistency_Alignment_TimeSync"
+  },
+  "channels": {
+    "REF": {
+      "coef_k": 1.0,
+      "coef_b": 0.0,
+      "r2": 1.0,
+      "valid_points": 25
+    },
+    "M1": {
+      "coef_k": 0.825605,
+      "coef_b": 119.3727,
+      "r2": 0.9098,
+      "valid_points": 25
+    },
+    "M2": {
+      "coef_k": 0.8,
+      "coef_b": 62.1677,
+      "r2": 0.92,
+      "valid_points": 25
+    },
+    "M3": {
+      "coef_k": 0.922891,
+      "coef_b": 269.1741,
+      "r2": 0.782,
+      "valid_points": 25
+    },
+    "M4": {
+      "coef_k": 0.977223,
+      "coef_b": 109.3942,
+      "r2": 0.9479,
+      "valid_points": 25
+    },
+    "M5": {
+      "coef_k": 0.943975,
+      "coef_b": 182.3563,
+      "r2": 0.8686,
+      "valid_points": 25
+    },
+    "M6": {
+      "coef_k": 0.923171,
+      "coef_b": 226.9324,
+      "r2": 0.7345,
+      "valid_points": 25
+    },
+    "M7": {
+      "coef_k": 0.833156,
+      "coef_b": 81.7086,
+      "r2": 0.9097,
+      "valid_points": 25
+    },
+    "M8": {
+      "coef_k": 0.850691,
+      "coef_b": 97.882,
+      "r2": 0.889,
+      "valid_points": 24
+    }
+  }
+}

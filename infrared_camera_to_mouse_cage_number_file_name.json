@@ -1,0 +1,30 @@
+﻿[
+    {
+        "mouse_cage_number": 1,
+        "serial": "000000000000"
+    },
+    {
+        "mouse_cage_number": 2,
+        "serial": "152e0103453d"
+    },
+    {
+        "mouse_cage_number": 3,
+        "serial": "160f01040426"
+    },
+    {
+        "mouse_cage_number": 5,
+        "serial": "161201042dfa"
+    },
+    {
+        "mouse_cage_number": 6,
+        "serial": "161201042996"
+    },
+    {
+        "mouse_cage_number": 7,
+        "serial": "161201043044"
+    },
+    {
+        "mouse_cage_number": 8,
+        "serial": "160f0104038e"
+    }
+]
