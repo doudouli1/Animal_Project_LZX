@@ -347,6 +347,10 @@ class HealthStore:
                 continue
             if current.state == HealthState.UNAVAILABLE:
                 continue
+            if current.state == HealthState.FAULT and current.reason_code in {
+                "gas_device_fault_code", "sensor_status_fault",
+            }:
+                continue
             timeout = self.policy.stale_after_seconds(current)
             if observed_at - current.last_success_at <= timeout:
                 continue

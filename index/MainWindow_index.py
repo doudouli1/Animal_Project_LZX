@@ -30,6 +30,7 @@ from my_abc.BaseModule import BaseModule
 from public.component.Guide_tutorial_interface.Tutorial_Manager import TutorialManager
 from public.component.custom_status_bar import CustomStatusBar
 from public.component.system_status import SystemStatusPage, is_ignored_alert_reason
+from public.component.sensor_fault_dialog import SensorFaultDialog
 from public.component.experiment_config.experiment_config_page import ExperimentConfigPage
 from public.component.workflow_pages import (
     DataAnalysisPage,
@@ -50,6 +51,7 @@ from public.entity.queue.ObjectQueueItem import ObjectQueueItem
 from public.function.Modbus.New_Mod_Bus import ModbusRTUMasterNew
 from public.function.promise.AsyPromise import AsyPromise
 from public.system_health import ExperimentRunState, HealthPolicy, HealthState, HealthStore
+from public.system_health.faults import FaultNotificationTracker, display_health_scope
 from public.util.custom_data_file_util import custom_data_file_util
 from public.util.native_crash_diagnostics import native_call
 from public.util.experiment_module_selection import (
@@ -1196,6 +1198,8 @@ class MainWindow_Index(ThemedWindow):
         self.system_status_page: SystemStatusPage = None
         self.health_store: HealthStore = None
         self.health_queue_drain_timer: QTimer = None
+        self._fault_notification_tracker = FaultNotificationTracker()
+        self._sensor_fault_dialog = None
         self.workflow_run_state = ExperimentRunState.NOT_STARTED
         self._system_status_summary_cache = {}
         self._system_status_next_file_probe_at = 0.0
@@ -1480,6 +1484,20 @@ class MainWindow_Index(ThemedWindow):
                 logger.debug(f"health snapshot queue unavailable: {error}")
         self.health_store.check_staleness(experiment_state=self.workflow_run_state)
         self._refresh_global_workflow_status()
+        self._sync_fault_notifications()
+
+    def _sync_fault_notifications(self):
+        snapshots = [item for item in self.health_store.snapshots()
+                     if not is_ignored_alert_reason(item.reason_code)]
+        fresh = self._fault_notification_tracker.update(snapshots, self.workflow_run_state)
+        if self.workflow_run_state != ExperimentRunState.RUNNING:
+            if self._sensor_fault_dialog is not None:
+                self._sensor_fault_dialog.close()
+            return
+        if fresh and self._sensor_fault_dialog is None:
+            self._sensor_fault_dialog = SensorFaultDialog(self)
+        if self._sensor_fault_dialog is not None and (fresh or self._sensor_fault_dialog.isVisible()):
+            self._sensor_fault_dialog.update_faults(fresh, snapshots)
 
     def _set_workflow_run_state(self, state):
         try:
@@ -1934,7 +1952,8 @@ class MainWindow_Index(ThemedWindow):
         for snapshot in snapshots:
             item = {
                 "component": snapshot.component,
-                "scope": snapshot.scope,
+                "scope": display_health_scope(snapshot),
+                "health_scope": snapshot.scope,
                 "status": snapshot.state.value,
                 "reason_code": snapshot.reason_code,
                 "message": snapshot.message,
@@ -2147,7 +2166,7 @@ class MainWindow_Index(ThemedWindow):
         if not enabled_channels:
             enabled_channels = sorted(
                 {
-                    snapshot.scope
+                    display_health_scope(snapshot)
                     for snapshot in snapshots
                     if snapshot.enabled and str(snapshot.scope).upper().startswith("CH")
                 }
@@ -2169,7 +2188,7 @@ class MainWindow_Index(ThemedWindow):
         configured_channel_set = {str(item).upper() for item in enabled_channels}
         online_channels = sorted(
             {
-                str(snapshot.scope).upper()
+                display_health_scope(snapshot).upper()
                 for snapshot in snapshots
                 if snapshot.enabled
                 and snapshot.state == HealthState.NORMAL
@@ -2181,7 +2200,7 @@ class MainWindow_Index(ThemedWindow):
                 and str(snapshot.scope).upper().startswith("CH")
                 and (
                     not configured_channel_set
-                    or str(snapshot.scope).upper() in configured_channel_set
+                    or display_health_scope(snapshot).upper() in configured_channel_set
                 )
             }
         )

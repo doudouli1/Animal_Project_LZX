@@ -77,6 +77,8 @@ from public.util.project_paths import resolve_project_path
 from public.util.camera_resolution import visible_preview_dimensions
 from public.util.epoch_display import (
     L_MIN_TO_ML_HR,
+    OXYGEN_DIFFERENCE_TITLE,
+    OXYGEN_DIFFERENCE_TOOLTIP,
     prepare_epoch_display,
 )
 from public.util.consumption import load_consumption_baselines
@@ -2148,6 +2150,9 @@ class DataViewPage(_BaseWorkflowPage):
         self.table.clear()
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
+        for column, title in enumerate(headers):
+            if title == OXYGEN_DIFFERENCE_TITLE:
+                self.table.horizontalHeaderItem(column).setToolTip(OXYGEN_DIFFERENCE_TOOLTIP)
         self.table.setRowCount(len(rows))
         for r, row in enumerate(rows):
             highlight_error = self._row_has_remark_error(headers, row)

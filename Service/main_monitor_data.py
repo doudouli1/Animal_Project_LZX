@@ -35,6 +35,7 @@ from public.entity.send_message import Send_Message
 
 from public.function.Modbus.Modbus_Type import Modbus_Slave_Type, Modbus_Slave_Send_Messages_Senior_Data, Others_Tables, Modbus_Slave_Ids
 from public.function.Modbus.New_Mod_Bus import ModbusRTUMasterNew
+from public.function.Modbus.Modbus_Response_Parser import get_module_name
 from public.function.cage_control_commands import build_cage_control_command
 from Service.flow_control_service import FlowControlService
 from public.function.ufc_flow_control import control_options, remember_flow_setpoints
@@ -49,6 +50,7 @@ from public.function.Monitor_data_storage.metabolism import (
 )
 from public.function.promise.AsyPromise import AsyPromise
 from public.system_health import HealthPolicy, HealthReporter
+from public.system_health.faults import MODULE_LABELS, assess_sensor_status
 from public.function.weight.weight_series_formatter import format_weight_series_for_storage
 from public.function.weight.weight_preprocessing import process_weight_message, load_weight_preprocess_config
 from public.function.weight.weight_window_assembler import (
@@ -523,6 +525,22 @@ def _health_scope_from_message(send_message):
         return str(cage_number)
 
 
+def _health_module_from_message(message):
+    module = message.get("module_name") or message.get("device_type")
+    if not module:
+        try:
+            module = get_module_name(str(message.get("slave_id", "")))
+        except (TypeError, ValueError):
+            module = None
+    return str(module or "").upper()
+
+
+def _health_device_scope_from_message(message):
+    scope = _health_scope_from_message(message)
+    module = _health_module_from_message(message)
+    return f"{scope}/{module}" if module else scope
+
+
 def _monitor_sampling_interval_seconds():
     try:
         monitor_config = global_setting.get_setting("monitor_data", {}) or {}
@@ -535,7 +553,8 @@ def _health_metrics_from_message(send_message, **extra_metrics):
     message = send_message if isinstance(send_message, dict) else {}
     metrics = {
         "sampling_interval_seconds": _monitor_sampling_interval_seconds(),
-        "module": message.get("module_name", ""),
+        "module": _health_module_from_message(message),
+        "channel": _health_scope_from_message(message),
         "slave_id": message.get("slave_id", ""),
         "function_code": message.get("function_code", ""),
     }
@@ -637,45 +656,58 @@ def _channel_measurement_health_metrics_from_return_data(return_data):
 
 
 def _report_gas_path_health(return_data, base_metrics):
-    """Report an explicit UFC/UGC/ZOS fault code as a gas-path fault.
-
-    A non-zero device fault code is the one rule that immediately produces a
-    fault, rather than waiting for three communication failures.  No fault
-    code means only that the current response was healthy; recovery still
-    follows the shared two-success rule.
-    """
+    """Report explicit device status independently of communication success."""
     if not isinstance(return_data, dict):
         return
     module_name = str(return_data.get("module_name", "")).strip().upper()
-    if module_name not in {"UFC", "UGC", "ZOS"}:
+    if module_name not in MODULE_LABELS:
         return
-
-    fault_codes = []
-    for item in return_data.get("data", []) if isinstance(return_data.get("data"), list) else []:
-        if not isinstance(item, dict) or "故障码" not in str(item.get("desc", "")):
-            continue
-        numeric_value = _coerce_health_number(item.get("value"))
-        if numeric_value is not None and numeric_value != 0:
-            fault_codes.append(numeric_value)
-
     metrics = dict(base_metrics or {})
-    metrics.update({"gas_module": module_name, "device_fault_codes": fault_codes})
-    if fault_codes:
+    problems, observed = assess_sensor_status(
+        module_name, return_data.get("function_code", metrics.get("function_code")),
+        return_data.get("data"),
+    )
+    channel = metrics.get("channel")
+    scope = f"{channel}/{module_name}" if channel and channel not in {"global", "reference"} else module_name
+    metrics.update({"gas_module": module_name, "device_fault_details": problems})
+    if problems:
         _report_health_failure(
             "gas_path",
-            module_name,
-            reason_code="gas_device_fault_code",
-            message=f"{module_name} reported non-zero device fault code(s): {fault_codes}",
+            scope,
+            reason_code="gas_device_fault_code" if any("故障码" in text for text in problems) else "sensor_status_fault",
+            message=f"{MODULE_LABELS[module_name]}：" + "；".join(problems),
             metrics=metrics,
             force_fault=True,
         )
-    else:
+    elif observed:
         _report_health_success(
             "gas_path",
-            module_name,
+            scope,
             metrics=metrics,
-            message=f"{module_name} response contains no non-zero device fault code",
+            message=f"{MODULE_LABELS[module_name]}状态正常",
         )
+
+
+def _report_stored_sensor_health(data):
+    """Include direct gas-thread reads after their physical cage is attached."""
+    if not isinstance(data, dict) or str(data.get("module_name", "")).upper() not in MODULE_LABELS:
+        return
+    metrics = _health_metrics_from_message(
+        data, **_environment_health_metrics_from_return_data(data),
+        **_channel_measurement_health_metrics_from_return_data(data),
+    )
+    if not data.get("_collection_health_reported"):
+        scope = _health_device_scope_from_message(data)
+        if data.get("response_state") is False:
+            _report_health_failure(
+                "monitor_collection", scope, reason_code="modbus_read_failed",
+                message=str(data.get("response_msg") or "传感器读取失败"), metrics=metrics,
+            )
+        else:
+            _report_health_success("monitor_collection", scope, metrics=metrics,
+                                   message="传感器读取成功")
+    if data.get("response_state") is not False:
+        _report_gas_path_health(data, metrics)
 
 
 def _report_health_success(component, scope="global", *, metrics=None, message=""):
@@ -1884,6 +1916,9 @@ class Store_Thread(MyQThread):
             except queue.Empty:
                 break
 
+        for data_item in batch:
+            _report_stored_sensor_health(data_item.data)
+
         if self.handle is None:
             self.handle = Monitor_Datas_Handle()
 
@@ -2348,11 +2383,10 @@ class Send_thread(MyQThread):
                                     )
                                     _report_health_success(
                                         "monitor_collection",
-                                        _health_scope_from_message(send_message),
+                                        _health_device_scope_from_message(send_message),
                                         metrics=health_metrics,
                                         message="Modbus sensor read succeeded",
                                     )
-                                    _report_gas_path_health(return_data, health_metrics)
 
                                     # 门控报文由普通采集队列发送；门动作完成后仍需立即关断
                                     # 驱动电流，不能只依赖优先队列中的写入分支。
@@ -2401,7 +2435,7 @@ class Send_thread(MyQThread):
                                 else:
                                     _report_health_failure(
                                         "monitor_collection",
-                                        _health_scope_from_message(send_message),
+                                        _health_device_scope_from_message(send_message),
                                         reason_code="modbus_read_failed",
                                         message=(
                                             f"slave_id={send_message.get('slave_id')}, "
@@ -2425,6 +2459,7 @@ class Send_thread(MyQThread):
                                                                         time=time_util.get_format_from_time(time.time())))
                                                 break
                                     pass
+                                return_data['_collection_health_reported'] = True
                                 return_data['time']= datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
 
                                 result = store_data_with_result(return_data, need_result=True, timeout=5)

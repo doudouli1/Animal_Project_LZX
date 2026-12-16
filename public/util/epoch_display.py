@@ -6,6 +6,11 @@ from public.util.consumption import cage_number, cumulative_amount
 
 
 L_MIN_TO_ML_HR = 60_000.0
+OXYGEN_DIFFERENCE_TITLE = "氧浓度差（pp）"
+OXYGEN_DIFFERENCE_TOOLTIP = "参考气干基氧浓度－样本干基氧浓度；pp 表示百分点。"
+EPOCH_DISPLAY_TITLES = {
+    "oxygen_consumption_num": OXYGEN_DIFFERENCE_TITLE,
+}
 FLOW_DISPLAY_TITLES = {
     "vo2_consumption": "VO2氧耗量(mL/hr)",
     "vco2_production": "VCO2二氧化碳产生量(mL/hr)",
@@ -38,6 +43,7 @@ def prepare_epoch_display(columns, titles, rows, baselines=None, fallback_cage=N
         return [], [], list(rows)
     title_by_key = {key: titles[index] if index < len(titles) else key
                     for index, key in enumerate(columns)}
+    title_by_key.update(EPOCH_DISPLAY_TITLES)
     from public.function.weight.weight_preprocessing import project_weight_rows, DISPLAY_COLUMNS
     display_rows = (project_weight_rows(connection, rows, table_name, fallback_cage)
                     if connection is not None else [dict(row) for row in rows])
