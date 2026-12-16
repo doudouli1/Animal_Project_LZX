@@ -15,6 +15,7 @@ from public.function.weight.weight_series_formatter import format_weight_series_
 from public.util.time_util import time_util
 from public.util.epoch_display import (
     CUMULATIVE_DISPLAY_COLUMNS,
+    EPOCH_DISPLAY_TITLES,
     FLOW_DISPLAY_TITLES,
     flow_display_value,
 )
@@ -32,6 +33,7 @@ class DbTransferExcel():
         "UGC_air_pressure",
     ]
     EPOCH_DISPLAY_DESCRIPTIONS = {
+        **EPOCH_DISPLAY_TITLES,
         "ENM_running_wheel_num": "当前计量周期内跑轮距离测量值(m)",
         "UGC_flow_num_1": "传感器状态码",
         "UGC_CO2_num": "气压补偿后CO2",

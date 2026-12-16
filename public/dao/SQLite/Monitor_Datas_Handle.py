@@ -19,6 +19,7 @@ from public.function.weight.weight_series_formatter import format_weight_series_
 from public.util.time_util import time_util
 from public.util.project_paths import resolve_project_path
 from public.util.consumption import record_consumption_baseline
+from public.util.epoch_display import EPOCH_DISPLAY_TITLES
 #logger = logger.bind(category="deep_camera_logger")
 
 class Monitor_Datas_Handle():
@@ -1236,7 +1237,8 @@ class Monitor_Datas_Handle():
         self._attach_weight_window_state(result, table_name)
         descriptions = self._get_table_meta(table_name)["description_by_name"]
         result["columns_title"] = [
-            descriptions.get(column, column) for column in result["columns"]
+            EPOCH_DISPLAY_TITLES.get(column, descriptions.get(column, column))
+            for column in result["columns"]
         ]
         # print("参与联立的表:", tables)
         # print(
@@ -1331,7 +1333,8 @@ class Monitor_Datas_Handle():
         result["rows"].reverse()
         descriptions = self._get_table_meta(table_name)["description_by_name"]
         result["columns_title"] = [
-            descriptions.get(column, column) for column in result["columns"]
+            EPOCH_DISPLAY_TITLES.get(column, descriptions.get(column, column))
+            for column in result["columns"]
         ]
         # print("参与联立的表:", tables)
         # print(
